@@ -1,0 +1,36 @@
+{% extends 'auction/public_base.html' %}
+{% block title %}Sign in · Boundary Auction{% endblock %}
+{% block content %}
+<div class="login-page">
+  <div class="login-brand-side">
+    <div class="login-brand"><span class="brand-mark"><span>BA</span></span><span><strong>Boundary</strong><small>AUCTION DESK</small></span></div>
+    <div class="login-hero-copy">
+      <span class="eyebrow eyebrow-light">ONE DESK. EVERY BID.</span>
+      <h1>Make auction day<br><em>feel effortless.</em></h1>
+      <p>One dependable source of truth for every player, paddle and purse.</p>
+      <div class="login-score-preview"><div><span class="preview-label">LIVE AUCTION</span><strong>Society Premier League</strong></div><div class="preview-live"><span></span> READY</div></div>
+      <div class="login-points"><span>01 &nbsp; Player pool</span><span>02 &nbsp; Live bidding</span><span>03 &nbsp; Squad reports</span></div>
+    </div>
+    <div class="login-side-foot">SOCIETY CRICKET · BUILT FOR THE BIG DAY</div>
+  </div>
+  <div class="login-form-side">
+    <div class="login-form-wrap">
+      <div class="login-mobile-brand"><span class="brand-mark"><span>BA</span></span><span><strong>Boundary</strong><small>AUCTION DESK</small></span></div>
+      <span class="eyebrow">OPERATOR ACCESS</span>
+      <h2>Welcome back</h2>
+      <p class="muted-text">Sign in to manage your league auction.</p>
+      {% if form.errors %}<div class="flash-message flash-error login-error">The username or password you entered is incorrect.</div>{% endif %}
+      {% if next and user.is_authenticated %}<div class="flash-message flash-warning login-error">This account does not have administrator access.</div>{% endif %}
+      <form method="post" class="login-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="form-field"><label class="form-label" for="id_username">Username</label><input class="form-control" id="id_username" type="text" name="username" autocomplete="username" autofocus required></div>
+        <div class="form-field"><label class="form-label" for="id_password">Password</label><input class="form-control" id="id_password" type="password" name="password" autocomplete="current-password" required></div>
+        <button class="button button-primary button-full" type="submit">Sign in <span>→</span></button>
+      </form>
+      <p class="login-note"><span>⌑</span> Administrator access is private to your league.</p>
+    </div>
+    <div class="login-foot"><span>Boundary Auction Desk</span><span>Secure operator login</span></div>
+  </div>
+</div>
+{% endblock %}

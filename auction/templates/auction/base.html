@@ -1,0 +1,78 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>{% block title %}Boundary Auction{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'auction/app.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="app-body">
+  <div class="csrf-storage" aria-hidden="true">{% csrf_token %}</div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand-lockup" href="{% url 'dashboard' %}">
+        <span class="brand-mark"><span>BA</span></span>
+        <span class="brand-copy"><strong>Boundary</strong><small>AUCTION DESK</small></span>
+      </a>
+      <div class="sidebar-section-label">WORKSPACE</div>
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <a class="side-link {% if active_nav == 'dashboard' %}is-active{% endif %}" href="{% url 'dashboard' %}"><span class="nav-icon">◫</span><span>Overview</span></a>
+        <a class="side-link {% if active_nav == 'auctions' %}is-active{% endif %}" href="{% url 'dashboard' %}"><span class="nav-icon">▤</span><span>Auctions</span><span class="nav-chevron">›</span></a>
+        <a class="side-link {% if active_nav == 'players' and not nav_auction %}is-active{% endif %}" href="{% if nav_auction %}{% url 'players' nav_auction.pk %}{% else %}{% url 'dashboard' %}{% endif %}"><span class="nav-icon">♟</span><span>Players</span></a>
+        {% if nav_auction %}
+          <div class="sidebar-divider"></div>
+          <div class="sidebar-section-label sidebar-event-label">CURRENT AUCTION</div>
+          <div class="sidebar-event-name" title="{{ nav_auction.name }}">{{ nav_auction.name }}</div>
+          <a class="side-link {% if active_nav == 'setup' %}is-active{% endif %}" href="{% url 'auction-setup' nav_auction.pk %}"><span class="nav-icon">⌂</span><span>Setup</span></a>
+          <a class="side-link {% if active_nav == 'teams' %}is-active{% endif %}" href="{% url 'teams' nav_auction.pk %}"><span class="nav-icon">⚑</span><span>Teams</span></a>
+          <a class="side-link {% if active_nav == 'players' %}is-active{% endif %}" href="{% url 'players' nav_auction.pk %}"><span class="nav-icon">♟</span><span>Player pool</span></a>
+          <a class="side-link {% if active_nav == 'categories' %}is-active{% endif %}" href="{% url 'categories' nav_auction.pk %}"><span class="nav-icon">◇</span><span>Categories</span></a>
+          <a class="side-link {% if active_nav == 'console' %}is-active{% endif %}" href="{% url 'console' nav_auction.pk %}"><span class="nav-icon">◉</span><span>Auction console</span><span class="live-nav-dot"></span></a>
+          <div class="sidebar-divider"></div>
+          <a class="side-link {% if active_nav == 'reports' %}is-active{% endif %}" href="{% url 'reports' nav_auction.pk %}"><span class="nav-icon">▥</span><span>Reports & history</span></a>
+          <a class="side-link {% if active_nav == 'audit' %}is-active{% endif %}" href="{% url 'audit' nav_auction.pk %}"><span class="nav-icon">◷</span><span>Audit trail</span></a>
+          <a class="side-link" target="_blank" rel="noopener" href="{% url 'registration' nav_auction.pk %}"><span class="nav-icon">↗</span><span>Registration portal</span></a>
+        {% else %}
+          <a class="side-link" href="{% url 'auction-new' %}"><span class="nav-icon">＋</span><span>Create an auction</span></a>
+        {% endif %}
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-help-card">
+          <span class="help-spark">✦</span>
+          <strong>Auction day ready?</strong>
+          <p>Check your roster, purses and projector link before the first paddle.</p>
+          {% if nav_auction %}<a href="{% url 'auction-setup' nav_auction.pk %}">Review setup <span>→</span></a>{% else %}<a href="{% url 'auction-new' %}">Start setup <span>→</span></a>{% endif %}
+        </div>
+        <div class="sidebar-user">
+          <span class="user-avatar">{{ request.user.username|slice:":1"|upper }}</span>
+          <span class="user-meta"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>Administrator</small></span>
+          <form method="post" action="{% url 'logout' %}" class="logout-form">{% csrf_token %}<button type="submit" class="logout-button" aria-label="Sign out" title="Sign out">↗</button></form>
+        </div>
+      </div>
+    </aside>
+    <div class="main-shell">
+      <header class="topbar">
+        <button class="mobile-menu-button" id="mobile-menu-button" aria-label="Toggle navigation">☰</button>
+        <div class="topbar-context">
+          <span class="topbar-kicker">SOCIETY CRICKET · MANAGEMENT</span>
+          {% if nav_auction %}<div class="topbar-title-row"><span class="topbar-title">{{ nav_auction.name }}</span><span class="status-pill status-{{ nav_auction.status }}">{{ nav_auction.get_status_display }}</span></div>{% else %}<div class="topbar-title">Auction workspace</div>{% endif %}
+        </div>
+        <div class="topbar-actions">
+          <span class="secure-chip"><span class="secure-dot"></span> Live data protected</span>
+          <span class="topbar-avatar">{{ request.user.username|slice:":1"|upper }}</span>
+        </div>
+      </header>
+      <main class="main-content">
+        {% if messages %}<div class="flash-stack">{% for message in messages %}<div class="flash-message flash-{{ message.tags|default:'info' }}"><span>{{ message }}</span><button type="button" class="flash-close" aria-label="Dismiss">×</button></div>{% endfor %}</div>{% endif %}
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="app-footer"><span>Boundary Auction Desk</span><span>Built for clear calls, fair bids and a full squad.</span></footer>
+    </div>
+  </div>
+  <script src="{% static 'auction/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,6 @@
+{% extends 'auction/base.html' %}
+{% block title %}Edit player · Boundary Auction{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading"><div><a class="back-link" href="{% url 'players' auction.pk %}">← Back to player roster</a><span class="eyebrow">PLAYER PROFILE · {{ registration.get_status_display }}</span><h1>Edit {{ registration.player.full_name }}</h1><p>Verified mobile: <strong>{{ registration.player.mobile }}</strong> · To change a phone number, the player must register again with OTP.</p></div></div>
+<div class="content-card narrow-form-card"><form method="post" enctype="multipart/form-data" class="form-stack">{% csrf_token %}<div class="form-grid form-grid-2">{% include 'auction/_form_fields.html' with form=form %}</div><div class="form-field"><label class="form-label" for="id_admin_notes">Internal admin notes</label><textarea class="form-control" name="admin_notes" id="id_admin_notes" rows="3" maxlength="500" placeholder="Visible to admins only">{{ registration.admin_notes }}</textarea><p class="field-help">Never shown on the public registration acknowledgement or projector.</p></div><div class="form-actions"><a class="button button-secondary" href="{% url 'players' auction.pk %}">Cancel</a><button class="button button-primary" type="submit">Save player profile</button></div></form></div>
+{% endblock %}

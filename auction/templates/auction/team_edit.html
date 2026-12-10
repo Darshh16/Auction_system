@@ -1,0 +1,6 @@
+{% extends 'auction/base.html' %}
+{% block title %}Edit {{ team.name }} · Boundary Auction{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading"><div><a class="back-link" href="{% url 'teams' auction.pk %}">← Back to teams</a><span class="eyebrow">TEAM SETTINGS</span><h1>Edit {{ team.name }}</h1><p>The team's purse is shared across this auction and cannot be changed here.</p></div></div>
+<div class="content-card narrow-form-card"><form method="post" enctype="multipart/form-data" class="form-stack">{% csrf_token %}{% include 'auction/_form_fields.html' with form=form %}<div class="form-actions"><a class="button button-secondary" href="{% url 'teams' auction.pk %}">Cancel</a><button class="button button-primary" type="submit">Save team</button></div></form></div>
+{% endblock %}

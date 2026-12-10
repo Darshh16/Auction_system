@@ -1,0 +1,21 @@
+{% extends 'auction/base.html' %}
+{% load humanize %}
+{% block title %}{{ team.name }} history · Boundary Auction{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading"><div><a class="back-link" href="{% url 'teams' auction.pk %}">← Back to teams</a><span class="eyebrow">TEAM LEDGER · {{ auction.name }}</span><h1>{{ team.name }}</h1><p>{% if team.captain_name %}Captain {{ team.captain_name }}{% if team.captain_mobile %} · {{ team.captain_mobile }}{% endif %} · {% endif %}Full team spending and bid history from saved records.</p></div><span class="team-detail-avatar">{{ team.name|slice:":1"|upper }}</span></div>
+<div class="team-summary-grid">
+  <div class="team-summary-card"><span>STARTING PURSE</span><strong>₹{{ team.initial_purse|intcomma }}</strong><small>Common auction purse</small></div>
+  <div class="team-summary-card"><span>TOTAL SPENT</span><strong>₹{{ spent|intcomma }}</strong><small>Confirmed purchases</small></div>
+  <div class="team-summary-card team-summary-highlight"><span>REMAINING PURSE</span><strong>₹{{ remaining|intcomma }}</strong><small>Available to spend</small></div>
+  <div class="team-summary-card"><span>SQUAD</span><strong>{{ squad_count }}<small> / {{ team.squad_limit }}</small></strong><small>Players bought</small></div>
+</div>
+<div class="two-column-layout team-history-layout">
+  <section class="content-card"><div class="card-heading"><div><span class="eyebrow">CONFIRMED PURCHASES</span><h2>Squad</h2></div><span class="section-count">{{ squad_count }} players</span></div>
+    {% if sales %}<div class="squad-list">{% for sale in sales %}<div class="squad-row"><span class="squad-number">{{ forloop.counter|stringformat:"02d" }}</span><span class="squad-player-avatar">{{ sale.lot.player.full_name|slice:":1"|upper }}</span><span class="squad-player-meta"><strong>{{ sale.lot.player.full_name }}</strong><small>{{ sale.lot.player.get_playing_role_display }} · {{ sale.attempt.category_name|default:sale.lot.category.name }} · Round {{ sale.attempt.round.number }}</small></span><strong class="squad-price">₹{{ sale.final_price|intcomma }}</strong></div>{% endfor %}</div>{% else %}<div class="empty-state"><span class="empty-state-icon">♟</span><h3>No players purchased yet</h3><p>Confirmed purchases will appear here.</p></div>{% endif %}
+  </section>
+  <section class="content-card"><div class="card-heading"><div><span class="eyebrow">PADDLE RECORD</span><h2>Bid history</h2></div><span class="section-count">50 per page</span></div>
+    {% if bid_rows %}<div class="bid-history-list">{% for bid in bid_rows %}<div class="bid-history-row {% if bid.is_reversed %}is-reversed{% endif %}"><span class="bid-history-mark">{% if bid.is_reversed %}↶{% else %}↗{% endif %}</span><span><strong>{{ bid.attempt.lot.player.full_name }}</strong><small>{{ bid.created_at|date:"M j, g:i A" }} · Round {{ bid.attempt.round.number }}{% if bid.is_reversed %} · Reversed{% endif %}</small></span><b>₹{{ bid.amount|intcomma }}</b></div>{% endfor %}</div>{% else %}<div class="empty-state"><span class="empty-state-icon">↗</span><h3>No bids recorded</h3><p>This team's bid history will appear here.</p></div>{% endif %}
+    {% if bid_page.paginator.num_pages > 1 %}<div class="pagination-bar"><span>Showing {{ bid_page.start_index }}–{{ bid_page.end_index }} of {{ bid_page.paginator.count }} bids</span><div>{% if bid_page.has_previous %}<a class="button button-secondary button-xs" href="?bpage={{ bid_page.previous_page_number }}">← Previous</a>{% endif %}<span class="pagination-current">{{ bid_page.number }} / {{ bid_page.paginator.num_pages }}</span>{% if bid_page.has_next %}<a class="button button-secondary button-xs" href="?bpage={{ bid_page.next_page_number }}">Next →</a>{% endif %}</div></div>{% endif %}
+  </section>
+</div>
+{% endblock %}

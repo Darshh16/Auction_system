@@ -1,0 +1,27 @@
+{% extends 'auction/base.html' %}
+{% block title %}Create auction · Boundary Auction{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading">
+  <div><a class="back-link" href="{% url 'dashboard' %}">← Back to overview</a><span class="eyebrow">NEW LEAGUE EVENT</span><h1>Create an auction</h1><p>Set the rules once. The live console handles the rest.</p></div>
+  <div class="step-indicator"><span class="step-active">01</span><i></i><span>02</span><i></i><span>03</span></div>
+</div>
+<form method="post" class="page-form-card">
+  {% csrf_token %}
+  <div class="form-card-head"><span class="form-card-icon">▤</span><div><h2>Auction essentials</h2><p>League details and the scheduled venue/time.</p></div></div>
+  <div class="form-grid form-grid-2">
+    {% for field in form %}{% if field.name == 'name' or field.name == 'league_name' or field.name == 'venue' or field.name == 'scheduled_at' or field.name == 'time_zone' %}{% include 'auction/_single_field.html' with field=field %}{% endif %}{% endfor %}
+  </div>
+  <div class="form-section-divider"></div>
+  <div class="form-card-head"><span class="form-card-icon form-card-icon-green">₹</span><div><h2>Money & squad rules</h2><p>All money is stored as whole rupees to keep purse math exact.</p></div></div>
+  <div class="form-grid form-grid-4">
+    {% for field in form %}{% if field.name == 'initial_purse' or field.name == 'default_base_price' or field.name == 'bid_increment' or field.name == 'default_squad_limit' %}{% include 'auction/_single_field.html' with field=field %}{% endif %}{% endfor %}
+  </div>
+  <div class="form-section-divider"></div>
+  <div class="form-card-head"><span class="form-card-icon form-card-icon-violet">⚑</span><div><h2>Start with your teams</h2><p>Optional now. You can add or edit teams before the auction goes live.</p></div></div>
+  <div class="form-grid form-grid-1">
+    {% for field in form %}{% if field.name == 'team_names' %}{% include 'auction/_single_field.html' with field=field %}{% endif %}{% endfor %}
+  </div>
+  {% if form.non_field_errors %}<div class="form-error-box">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="form-card-footer"><span class="form-footer-note"><span class="required-mark">*</span> Required · You can review every setting before going live.</span><button class="button button-primary" type="submit">Create draft auction <span>→</span></button></div>
+</form>
+{% endblock %}

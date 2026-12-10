@@ -1,0 +1,39 @@
+{% extends 'auction/base.html' %}
+{% load humanize %}
+{% block title %}Teams · {{ auction.name }}{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading">
+  <div><a class="back-link" href="{% url 'auction-setup' auction.pk %}">← {{ auction.name }}</a><span class="eyebrow">TEAM MANAGEMENT</span><h1>Teams & purses</h1><p>Every team starts with the same purse; live bids never deduct until a sale is confirmed.</p></div>
+  <div class="heading-actions"><span class="stat-chip">{{ team_rows|length }} teams</span><span class="purse-chip">₹{{ auction.initial_purse|intcomma }} starting purse</span></div>
+</div>
+<div class="teams-workspace">
+  <section class="content-card team-list-card">
+    <div class="card-heading"><div><span class="eyebrow">AUCTION ROSTER</span><h2>Your teams</h2></div><span class="small-muted">{{ auction.get_status_display }}</span></div>
+    {% if team_rows %}
+    <div class="team-table-wrap"><table class="data-table team-data-table"><thead><tr><th>TEAM</th><th>CAPTAIN</th><th>PURSE REMAINING</th><th>SQUAD</th><th>STATUS</th><th></th></tr></thead><tbody>
+      {% for row in team_rows %}<tr>
+        <td><div class="table-primary"><span class="team-avatar team-avatar-{{ forloop.counter0|divisibleby:5 }}">{{ row.team.name|slice:":1"|upper }}</span><span><strong>{{ row.team.name }}</strong><small>₹{{ row.team.initial_purse|intcomma }} start</small></span></div></td>
+        <td>{% if row.team.captain_name %}<strong>{{ row.team.captain_name }}</strong>{% else %}<span class="muted-text">Not assigned</span>{% endif %}</td>
+        <td><strong class="purse-amount">₹{{ row.team.remaining_purse|intcomma }}</strong><small class="table-sub">₹{{ row.spent|intcomma }} spent</small></td>
+        <td><span class="squad-meter"><strong>{{ row.squad_count }}</strong><span>/ {{ row.team.squad_limit }}</span></span><div class="mini-progress"><i style="width:{% if row.team.squad_limit %}{% widthratio row.squad_count row.team.squad_limit 100 %}{% else %}0{% endif %}%"></i></div></td>
+        <td><span class="status-pill {% if row.team.is_active %}status-approved{% else %}status-rejected{% endif %}">{{ row.team.is_active|yesno:"Active,Inactive" }}</span></td>
+        <td><div class="row-actions"><a class="row-link" href="{% url 'team-detail' auction.pk row.team.pk %}">History</a>{% if can_edit %}<a class="icon-button" href="{% url 'team-edit' auction.pk row.team.pk %}" aria-label="Edit {{ row.team.name }}">✎</a><form method="post" action="{% url 'team-toggle' auction.pk row.team.pk %}">{% csrf_token %}<button class="text-button" type="submit">{% if row.team.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>{% endif %}</div></td>
+      </tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty-state"><span class="empty-state-icon">⚑</span><h3>No teams yet</h3><p>Add the teams that will use paddles at the venue.</p></div>{% endif %}
+    <div class="team-note"><span>i</span><p>Team purse and squad totals are derived from confirmed sales. A bid alone never spends purse.</p></div>
+  </section>
+  {% if can_edit %}
+  <aside class="content-card add-team-card">
+    <div class="card-heading"><div><span class="eyebrow">ADD TO THIS AUCTION</span><h2>New team</h2></div><span class="add-card-plus">＋</span></div>
+    <form method="post" enctype="multipart/form-data" class="form-stack">{% csrf_token %}
+      {% include 'auction/_form_fields.html' with form=form %}
+      <div class="purse-preview"><span class="preview-purse-icon">₹</span><div><small>STARTING PURSE</small><strong>₹{{ auction.initial_purse|intcomma }}</strong></div><span class="preview-check">✓</span></div>
+      <button class="button button-primary button-full" type="submit">Add team <span>→</span></button>
+    </form>
+  </aside>
+  {% else %}
+  <aside class="content-card add-team-card locked-card"><div class="locked-symbol">⌑</div><span class="eyebrow">TEAM SETUP LOCKED</span><h3>Live event in progress</h3><p>Team names, purses and roster rules are locked once bidding begins. Use the Auction Master console for live operations.</p><a class="button button-secondary" href="{% url 'console' auction.pk %}">Open console <span>→</span></a></aside>
+  {% endif %}
+</div>
+{% endblock %}

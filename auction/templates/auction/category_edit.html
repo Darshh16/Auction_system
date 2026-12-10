@@ -1,0 +1,6 @@
+{% extends 'auction/base.html' %}
+{% block title %}Edit {{ category.name }} · Boundary Auction{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading"><div><a class="back-link" href="{% url 'categories' auction.pk %}">← Back to categories</a><span class="eyebrow">CATEGORY SETTINGS</span><h1>Edit {{ category.name }}</h1><p>Player auction attempts keep the category label that was active at selection time.</p></div></div>
+<div class="content-card narrow-form-card"><form method="post" class="form-stack">{% csrf_token %}{% include 'auction/_form_fields.html' with form=form %}<div class="form-actions"><a class="button button-secondary" href="{% url 'categories' auction.pk %}">Cancel</a><button class="button button-primary" type="submit">Save category</button></div></form></div>
+{% endblock %}

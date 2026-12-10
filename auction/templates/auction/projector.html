@@ -1,0 +1,29 @@
+{% extends 'auction/public_base.html' %}
+{% load static %}
+{% block title %}Live display · {{ auction.name }}{% endblock %}
+{% block extra_head %}<meta name="color-scheme" content="dark">{% endblock %}
+{% block content %}
+<div class="projector-shell" id="public-display" data-snapshot-url="{% url 'public-snapshot' auction.pk display_token %}" data-ws-path="/ws/auctions/{{ auction.pk }}/{{ display_token }}/">
+  <header class="projector-header"><div class="projector-brand"><span class="projector-brand-mark">BA</span><span><strong>{{ auction.league_name }}</strong><small>{{ auction.name }}</small></span></div><div class="projector-header-center"><span class="projector-live-state" id="display-status"><i></i><span>CONNECTING</span></span><span class="projector-round" id="display-round">ROUND —</span></div><div class="projector-header-right"><span class="projector-connection" id="display-connection"><i></i> Connecting…</span><button id="fullscreen-button" type="button" class="projector-fullscreen">⛶ Full screen</button></div></header>
+  <section class="projector-scoreboard" id="display-scoreboard"><div class="projector-loading">Loading teams…</div></section>
+  <main class="projector-main">
+    <section class="projector-player-stage" id="display-player-stage">
+      <div class="projector-stage-label"><span class="projector-stage-eyebrow" id="display-stage-eyebrow">CURRENT PLAYER</span><span class="projector-stage-badge" id="display-stage-badge">WAITING</span></div>
+      <div class="projector-current-empty" id="display-empty"><span class="projector-empty-ball">●</span><span class="projector-stage-eyebrow">THE NEXT PLAYER IS UP</span><h1>Get ready for the next call</h1><p>The Auction Master will bring a player to the block shortly.</p></div>
+      <div class="projector-current-content" id="display-current-content" hidden>
+        <div class="projector-player-portrait"><img id="display-player-photo" alt="" hidden><span id="display-player-initial">P</span><div class="projector-photo-ring"></div></div>
+        <div class="projector-player-copy"><div class="projector-player-meta"><span id="display-player-category">CATEGORY</span><i></i><span id="display-player-role">PLAYER ROLE</span></div><h1 id="display-player-name">Player name</h1><div class="projector-player-extra" id="display-player-extra"></div><div class="projector-price-grid"><div class="projector-price-primary"><small id="display-price-caption">OPENING BID</small><strong id="display-current-price">₹0</strong><span id="display-price-subtitle">Base price</span></div><div class="projector-price-separator"></div><div class="projector-highest-bid"><small>HIGHEST TEAM</small><strong id="display-highest-team">Awaiting first bid</strong><span id="display-bid-count">First bid at base price</span></div><div class="projector-next-price"><small>NEXT BID</small><strong id="display-next-bid">₹0</strong></div></div></div>
+        <div class="projector-timer-box" id="display-timer-box"><small>TIME</small><strong id="display-timer">00:45</strong><span id="display-timer-label">MANUAL TIMER</span></div>
+        <div id="display-result" class="projector-result-banner" hidden></div>
+      </div>
+    </section>
+    <aside class="projector-side-panel">
+      <section class="projector-stat-panel"><div class="projector-panel-heading"><span>AUCTION PROGRESS</span><span id="display-progress-percent">0%</span></div><div class="projector-progress-track"><i id="display-progress-bar"></i></div><div class="projector-stats-grid" id="display-stats-grid"><div><strong>—</strong><span>Players in pool</span></div><div><strong>—</strong><span>Sold</span></div><div><strong>—</strong><span>Unsold</span></div><div><strong>—</strong><span>To go</span></div></div></section>
+      <section class="projector-recent-panel"><div class="projector-panel-heading"><span>RECENT SALES</span><span class="projector-panel-sub" id="display-sale-count">SOLD PLAYERS</span></div><div id="display-recent-sales" class="projector-sale-list"><div class="projector-no-sales">Confirmed sales will appear here.</div></div></section>
+    </aside>
+  </main>
+  <section class="projector-squads-section"><div class="projector-squads-heading"><div><span class="projector-stage-eyebrow">TEAM ROSTERS</span><h2>Every squad. Every purse.</h2></div><div class="projector-squad-legend"><span><i></i> Remaining purse</span><span><i></i> Squad size</span></div></div><div class="projector-team-squads" id="display-team-squads"><div class="projector-loading">Preparing team cards…</div></div></section>
+  <footer class="projector-footer"><span>{{ auction.name }} <i>·</i> {{ auction.league_name }}</span><span><b>BOUNDARY AUCTION DESK</b> <i>·</i> READ ONLY LIVE DISPLAY</span><span id="display-updated-at">Waiting for live data</span></footer>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'auction/display.js' %}" defer></script>{% endblock %}

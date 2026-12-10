@@ -1,0 +1,45 @@
+{% extends 'auction/base.html' %}
+{% load humanize %}
+{% block title %}Player pool · {{ auction.name }}{% endblock %}
+{% block content %}
+<div class="page-heading compact-heading">
+  <div><a class="back-link" href="{% url 'auction-setup' auction.pk %}">← {{ auction.name }}</a><span class="eyebrow">PLAYER DESK</span><h1>Players & registrations</h1><p>Review every profile, assign a category and explicitly add approved players to the auction pool.</p></div>
+  <div class="heading-actions"><a class="button button-secondary" target="_blank" rel="noopener" href="{% url 'registration' auction.pk %}">Open registration portal ↗</a></div>
+</div>
+<div class="player-count-strip"><a class="player-count-tile {% if not status_filter %}is-selected{% endif %}" href="{% url 'players' auction.pk %}"><small>ALL REGISTRATIONS</small><strong>{{ counts.all }}</strong></a><a class="player-count-tile {% if status_filter == 'pending' %}is-selected{% endif %}" href="?status=pending"><small>NEEDS REVIEW</small><strong>{{ counts.pending }}</strong></a><a class="player-count-tile {% if status_filter == 'approved' %}is-selected{% endif %}" href="?status=approved"><small>APPROVED</small><strong>{{ counts.approved }}</strong></a><a class="player-count-tile" href="?status=approved"><small>IN AUCTION POOL</small><strong>{{ counts.pool }}</strong></a></div>
+<section class="content-card player-management-card">
+  <div class="card-heading player-card-heading"><div><span class="eyebrow">REGISTRATION INBOX</span><h2>Player roster</h2></div><form method="get" class="filter-toolbar"><label class="search-control"><span>⌕</span><input type="search" name="q" value="{{ query }}" placeholder="Search name or mobile"></label><select name="status" class="select-control"><option value="">All statuses</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><select name="role" class="select-control"><option value="">All roles</option>{% for value,label in role_choices %}<option value="{{ value }}" {% if role_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="button button-secondary button-small" type="submit">Filter</button>{% if query or status_filter or role_filter %}<a class="clear-filter" href="{% url 'players' auction.pk %}">Clear</a>{% endif %}</form></div>
+  {% if rows %}
+  <div class="player-list">
+    {% for row in rows %}
+      <article class="player-record">
+        <div class="player-main-cell">
+          {% if row.registration.player.photo %}<img src="{{ row.registration.player.photo.url }}" class="player-avatar-image" alt="{{ row.registration.player.full_name }}">{% else %}<span class="player-avatar-placeholder">{{ row.registration.player.full_name|slice:":1"|upper }}</span>{% endif %}
+          <div class="player-main-copy"><strong>{{ row.registration.player.full_name }}</strong><small>{{ row.registration.player.mobile }}{% if row.registration.player.society_or_building %} · {{ row.registration.player.society_or_building }}{% endif %}</small><span class="player-subline">Submitted {{ row.registration.submitted_at|date:"M j, Y · g:i A" }}{% if row.registration.player.age %} · Age {{ row.registration.player.age }}{% endif %}</span></div>
+        </div>
+        <div class="player-profile-meta"><span class="meta-caption">PLAYING ROLE</span><strong>{{ row.registration.player.get_playing_role_display }}</strong><small>{% if row.registration.player.batting_style %}{{ row.registration.player.get_batting_style_display }}{% endif %}{% if row.registration.player.bowling_style %}{% if row.registration.player.batting_style %} · {% endif %}{{ row.registration.player.get_bowling_style_display }}{% endif %}</small></div>
+        <div class="player-status-cell"><span class="meta-caption">REGISTRATION</span><span class="status-pill status-{{ row.registration.status }}">{{ row.registration.get_status_display }}</span>{% if row.lot %}<small class="pool-status-tag">In pool · {{ row.lot.get_status_display }}</small>{% else %}<small class="pool-status-tag">Not in auction pool</small>{% endif %}</div>
+        <div class="player-actions-cell">
+          <div class="player-action-top"><a class="text-button" href="{% url 'player-edit' auction.pk row.registration.pk %}">Edit profile</a>
+            {% if row.registration.status == 'pending' %}
+              <form method="post" action="{% url 'review-registration' auction.pk row.registration.pk %}" class="inline-action-form">{% csrf_token %}<button class="button button-primary button-xs" name="action" value="approve" type="submit">Approve</button><button class="button button-quiet button-xs" name="action" value="reject" type="submit" data-confirm="Reject this player registration?">Reject</button></form>
+            {% elif row.registration.status == 'rejected' %}
+              <form method="post" action="{% url 'review-registration' auction.pk row.registration.pk %}" class="inline-action-form">{% csrf_token %}<button class="button button-secondary button-xs" name="action" value="approve" type="submit">Re-approve</button></form>
+            {% endif %}
+          </div>
+          {% if row.registration.status == 'approved' %}
+            {% if row.lot %}
+              <form method="post" action="{% url 'update-lot' auction.pk row.lot.pk %}" class="pool-edit-form">{% csrf_token %}<label><span>Category</span><select name="category_id" class="select-control select-compact" required>{% for category in categories %}<option value="{{ category.pk }}" {% if row.lot.category_id == category.pk %}selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></label><label><span>Base price ₹</span><input class="form-control input-compact" type="number" min="1" max="{{ auction.initial_purse }}" step="1" name="base_price" value="{{ row.lot.base_price }}"></label><button class="button button-secondary button-xs" type="submit">Save</button>{% if row.lot.status == 'available' and not row.lot.attempts.exists %}<button class="text-button text-danger" type="submit" formaction="{% url 'remove-from-pool' auction.pk row.lot.pk %}" data-confirm="Withdraw this player from the pool?">Remove</button>{% endif %}</form>
+            {% elif categories %}
+              <form method="post" action="{% url 'add-to-pool' auction.pk row.registration.pk %}" class="pool-edit-form">{% csrf_token %}<label><span>Category</span><select name="category_id" class="select-control select-compact" required>{% for category in categories %}<option value="{{ category.pk }}">{{ category.name }}</option>{% endfor %}</select></label><label><span>Base price ₹</span><input class="form-control input-compact" type="number" min="1" max="{{ auction.initial_purse }}" step="1" name="base_price" value="{{ auction.default_base_price }}"></label><button class="button button-primary button-xs" type="submit">Add to pool <span>→</span></button></form>
+            {% else %}<a class="category-needed" href="{% url 'categories' auction.pk %}">Create a category before adding to pool →</a>{% endif %}
+          {% endif %}
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+  {% else %}<div class="empty-state"><span class="empty-state-icon">♟</span><h3>No player registrations found</h3><p>{% if query or status_filter or role_filter %}Try a different search or clear your filters.{% else %}Share the registration link to build your player pool.{% endif %}</p><a class="button button-secondary" href="{% url 'registration' auction.pk %}" target="_blank">Open registration portal ↗</a></div>{% endif %}
+  {% if page_obj.paginator.num_pages > 1 %}<div class="pagination-bar"><span>Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }} players</span><div>{% if page_obj.has_previous %}<a class="button button-secondary button-xs" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&role={{ role_filter|urlencode }}&page={{ page_obj.previous_page_number }}">← Previous</a>{% endif %}<span class="pagination-current">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="button button-secondary button-xs" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&role={{ role_filter|urlencode }}&page={{ page_obj.next_page_number }}">Next →</a>{% endif %}</div></div>{% endif %}
+</section>
+<div class="privacy-note"><span>⌑</span><p>Mobile numbers and admin notes are visible only to authenticated staff. The projector display never receives contact details.</p></div>
+{% endblock %}

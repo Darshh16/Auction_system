@@ -1,0 +1,63 @@
+{% extends 'auction/public_base.html' %}
+{% load static %}
+{% block title %}Player registration · {{ auction.name }}{% endblock %}
+{% block extra_head %}<meta name="csrf-token" content="{{ csrf_token }}">{% endblock %}
+{% block content %}
+<div class="registration-page" id="registration-app" data-auction-id="{{ auction.pk }}" data-request-url="{% url 'registration-request-otp' auction.pk %}" data-verify-url="{% url 'registration-verify-otp' auction.pk %}" data-submit-url="{% url 'registration-submit' auction.pk %}" data-open="{{ registration_open|yesno:'true,false' }}">
+  <header class="public-header"><a class="brand-lockup" href="#"><span class="brand-mark"><span>BA</span></span><span class="brand-copy"><strong>Boundary</strong><small>PLAYER PORTAL</small></span></a><span class="public-secure"><span class="secure-dot"></span> Secure registration</span></header>
+  <main class="registration-main">
+    <section class="registration-intro">
+      <span class="eyebrow eyebrow-light">PLAYER REGISTRATION</span>
+      <h1>Get ready to<br><em>take the field.</em></h1>
+      <p>Share your cricket profile with the league organizer. Once reviewed and approved, you'll be added to the auction pool.</p>
+      <div class="registration-event-card"><span class="event-card-icon">⚑</span><div><small>YOU'RE REGISTERING FOR</small><strong>{{ auction.name }}</strong><span>{{ auction.league_name }}{% if auction.venue %} · {{ auction.venue }}{% endif %}</span></div><span class="event-card-arrow">↗</span></div>
+      <div class="registration-steps"><div class="reg-step is-current" data-step-indicator="1"><span>01</span><div><strong>Verify mobile</strong><small>One-time code</small></div></div><i></i><div class="reg-step" data-step-indicator="2"><span>02</span><div><strong>Your profile</strong><small>Cricket details</small></div></div><i></i><div class="reg-step" data-step-indicator="3"><span>03</span><div><strong>Submitted</strong><small>Organizer review</small></div></div></div>
+      <div class="registration-privacy"><span>⌑</span><p>Your contact details are only visible to the event organizer. They are never shown on the public auction display.</p></div>
+    </section>
+    <section class="registration-form-panel">
+      {% if registration_open %}
+        <div class="registration-panel-head"><span class="eyebrow">JOIN THE PLAYER POOL</span><h2 id="registration-step-title">Verify your mobile</h2><p id="registration-step-subtitle">We'll send a one-time code to confirm this number belongs to you.</p></div>
+        <div class="registration-alert" id="registration-alert" role="alert" hidden></div>
+        <section id="phone-step" class="registration-step-panel">
+          <label class="form-label" for="mobile-input">Mobile number <span class="required-mark">*</span></label>
+          <div class="phone-input-wrap"><span class="country-code">🇮🇳 +91</span><input class="form-control" id="mobile-input" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" placeholder="98765 43210" required></div>
+          <p class="field-help">Enter an Indian mobile number. Standard SMS rates may apply.</p>
+          <button class="button button-primary button-full registration-submit" id="request-otp-button" type="button">Send verification code <span>→</span></button>
+          <div class="otp-dev-note" id="otp-dev-note" hidden></div>
+          <div class="registration-assurance"><span>✓</span> Your profile is saved only after you submit the form.</div>
+        </section>
+        <section id="otp-step" class="registration-step-panel" hidden>
+          <div class="verified-mobile-line"><span class="verified-check">✓</span><span id="masked-mobile">+91 ••••••0000</span><button class="link-button" type="button" id="change-mobile-button">Change</button></div>
+          <label class="form-label" for="otp-input">Six-digit verification code</label>
+          <input class="form-control otp-input" id="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="• • • • • •" required>
+          <div class="otp-help-row"><span>Code expires in 5 minutes</span><button class="link-button" type="button" id="resend-otp-button">Resend code</button></div>
+          <button class="button button-primary button-full registration-submit" id="verify-otp-button" type="button">Verify mobile <span>→</span></button>
+        </section>
+        <section id="profile-step" class="registration-step-panel" hidden>
+          <div class="verified-mobile-line"><span class="verified-check">✓</span><span id="verified-mobile-label">Mobile verified</span><span class="verified-tag">VERIFIED</span></div>
+          <form id="registration-profile-form" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="form-field"><label class="form-label" for="profile-name">Full name <span class="required-mark">*</span></label><input class="form-control" id="profile-name" name="full_name" type="text" maxlength="120" autocomplete="name" placeholder="Your name as it should appear" required></div>
+            <div class="form-grid form-grid-2 registration-form-grid">
+              <div class="form-field"><label class="form-label" for="profile-role">Playing role <span class="required-mark">*</span></label><select class="form-control" id="profile-role" name="playing_role" required><option value="">Choose your role</option><option value="batter">Batter</option><option value="bowler">Bowler</option><option value="all_rounder">All-rounder</option><option value="wicketkeeper">Wicketkeeper</option></select></div>
+              <div class="form-field"><label class="form-label" for="profile-age">Age <span class="optional-label">Optional</span></label><input class="form-control" id="profile-age" name="age" type="number" min="10" max="100" placeholder="Age in years"></div>
+              <div class="form-field"><label class="form-label" for="batting-style">Batting style <span class="optional-label">Optional</span></label><select class="form-control" id="batting-style" name="batting_style"><option value="">Choose style</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></div>
+              <div class="form-field"><label class="form-label" for="bowling-style">Bowling style <span class="optional-label">Optional</span></label><select class="form-control" id="bowling-style" name="bowling_style"><option value="">Choose style</option><option value="pace">Pace</option><option value="spin">Spin</option><option value="both">Pace + spin</option><option value="none">Does not bowl</option></select></div>
+            </div>
+            <div class="form-field"><label class="form-label" for="society-field">Society / building <span class="optional-label">Optional</span></label><input class="form-control" id="society-field" name="society_or_building" maxlength="120" placeholder="Building or society name"></div>
+            <div class="form-field"><label class="form-label" for="experience-field">Cricket experience <span class="optional-label">Optional</span></label><input class="form-control" id="experience-field" name="experience" maxlength="180" placeholder="A few words about your game"></div>
+            <div class="form-field"><label class="form-label" for="photo-field">Profile photo <span class="optional-label">Optional</span></label><div class="upload-field"><input id="photo-field" name="photo" type="file" accept="image/jpeg,image/png,image/webp"><span>Choose a clear photo <small>JPG, PNG or WebP · max 5 MB</small></span></div></div>
+            <div class="registration-consent"><span>⌑</span><p>By submitting, you confirm this information is accurate and agree that the league organizer may use it to administer the auction.</p></div>
+            <button class="button button-primary button-full registration-submit" id="submit-profile-button" type="submit">Submit profile for review <span>→</span></button>
+          </form>
+        </section>
+        <section id="registration-success" class="registration-success" hidden><div class="success-orbit"><span>✓</span></div><span class="eyebrow">PROFILE RECEIVED</span><h2>You're on the list, <span id="success-player-name">player</span>.</h2><p>Your profile is with the league organizer for review. You'll be included in the auction pool after approval.</p><div class="success-status-card"><span class="success-status-dot"></span><div><strong>Pending organizer approval</strong><small>Registration received for {{ auction.name }}</small></div></div><a class="button button-secondary button-full" href="{% url 'registration' auction.pk %}">Done</a></section>
+      {% else %}
+        <div class="registration-closed-state"><div class="closed-icon">⌑</div><span class="eyebrow">REGISTRATION CLOSED</span><h2>Thanks for your interest.</h2><p>Player registration for <strong>{{ auction.name }}</strong> is not currently open. Please contact the league organizer for details.</p><a class="button button-secondary button-full" href="mailto:?subject={{ auction.name|urlencode }}%20registration">Contact organizer</a></div>
+      {% endif %}
+    </section>
+  </main>
+  <footer class="public-footer"><span>Boundary Auction Desk</span><span>Secure player registration · {{ auction.league_name }}</span></footer>
+</div>
+{% endblock %}
+{% block scripts %}{% if registration_open %}<script src="{% static 'auction/register.js' %}" defer></script>{% endif %}{% endblock %}

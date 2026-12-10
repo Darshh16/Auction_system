@@ -1,0 +1,63 @@
+{% extends 'auction/base.html' %}
+{% load humanize %}
+{% block title %}Workspace overview · Boundary Auction{% endblock %}
+{% block content %}
+<div class="page-heading dashboard-heading">
+  <div><span class="eyebrow">YOUR AUCTION HQ</span><h1>Good day, {{ request.user.get_short_name|default:request.user.username }} <span class="heading-wave">✦</span></h1><p>Everything you need to run a confident, well-paced cricket auction.</p></div>
+  <a class="button button-primary" href="{% url 'auction-new' %}"><span class="button-plus">＋</span> Create auction</a>
+</div>
+<div class="stat-grid stat-grid-4">
+  <div class="stat-card"><div class="stat-icon stat-icon-indigo">▤</div><div><span class="stat-label">TOTAL AUCTIONS</span><strong>{{ totals.auctions }}</strong><small>Across your workspace</small></div><div class="stat-trend">↗</div></div>
+  <div class="stat-card"><div class="stat-icon stat-icon-green">♟</div><div><span class="stat-label">PLAYER REGISTRATIONS</span><strong>{{ totals.players|intcomma }}</strong><small>From all your events</small></div><div class="stat-trend">↗</div></div>
+  <div class="stat-card"><div class="stat-icon stat-icon-amber">⚑</div><div><span class="stat-label">TEAMS CONFIGURED</span><strong>{{ totals.teams }}</strong><small>Flexible team setup</small></div><div class="stat-trend">↗</div></div>
+  <div class="stat-card stat-card-live"><div class="stat-icon stat-icon-red"><span class="pulse-dot"></span></div><div><span class="stat-label">LIVE RIGHT NOW</span><strong>{{ totals.live }}</strong><small>Auctions in progress</small></div><div class="stat-trend">●</div></div>
+</div>
+{% if active_auctions %}
+<section class="section-block">
+  <div class="section-heading"><div><span class="eyebrow">HAPPENING NOW</span><h2>Live auction desk</h2></div><span class="section-count">{{ active_auctions|length }} active</span></div>
+  <div class="live-auction-grid">
+    {% for auction in active_auctions %}
+    <article class="live-auction-card">
+      <div class="live-card-top"><span class="status-pill status-{{ auction.status }}"><span class="status-dot"></span>{{ auction.get_status_display }}</span><span class="small-muted">{{ auction.scheduled_at|date:"D, M j · g:i A" }}</span></div>
+      <h3>{{ auction.name }}</h3><p class="card-subtitle">{{ auction.league_name }}{% if auction.venue %} · {{ auction.venue }}{% endif %}</p>
+      <div class="live-card-metrics"><div><strong>{{ auction.team_count }}</strong><span>Teams</span></div><div><strong>{{ auction.pool_count }}</strong><span>Players in pool</span></div><div><strong>{{ auction.sold_count }}</strong><span>Sold</span></div></div>
+      <div class="live-card-actions"><a class="button button-primary" href="{% url 'console' auction.pk %}">Open auction desk <span>→</span></a><a class="button button-quiet" href="{% url 'reports' auction.pk %}">Reports</a></div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<section class="section-block">
+  <div class="section-heading"><div><span class="eyebrow">YOUR EVENTS</span><h2>Auctions</h2></div><a class="text-link" href="{% url 'auction-new' %}">Create a new auction <span>→</span></a></div>
+  {% if auctions %}
+  <div class="auction-table-wrap">
+    <table class="data-table">
+      <thead><tr><th>AUCTION</th><th>DATE & VENUE</th><th>STATUS</th><th>TEAMS</th><th>PLAYER POOL</th><th></th></tr></thead>
+      <tbody>
+      {% for auction in auctions %}
+        <tr>
+          <td><div class="table-primary"><span class="auction-mini-mark">{{ auction.name|slice:":1"|upper }}</span><span><strong>{{ auction.name }}</strong><small>{{ auction.league_name }}</small></span></div></td>
+          <td><strong class="table-date">{{ auction.scheduled_at|date:"M j, Y · g:i A" }}</strong><small class="table-sub">{{ auction.venue|default:"Venue not set" }}</small></td>
+          <td><span class="status-pill status-{{ auction.status }}">{{ auction.get_status_display }}</span></td>
+          <td><span class="table-number">{{ auction.team_count }}</span></td>
+          <td><span class="table-number">{{ auction.pool_count }}</span></td>
+          <td><a class="row-link" href="{% if auction.status == 'live' or auction.status == 'paused' %}{% url 'console' auction.pk %}{% else %}{% url 'auction-setup' auction.pk %}{% endif %}">{% if auction.status == 'live' or auction.status == 'paused' %}Open desk{% else %}Manage{% endif %} <span>→</span></a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state empty-state-large">
+    <div class="empty-illustration"><span class="empty-cricket-ball">●</span><span class="empty-stumps">▥</span></div>
+    <span class="eyebrow">A CLEAN SCOREBOARD</span><h3>Your first auction starts here</h3>
+    <p>Create a league auction, add your teams, approve player registrations and run the bidding from one desk.</p>
+    <a class="button button-primary" href="{% url 'auction-new' %}">Set up your first auction <span>→</span></a>
+  </div>
+  {% endif %}
+</section>
+<div class="dashboard-bottom-grid">
+  <div class="insight-card"><div class="insight-icon">✦</div><div><span class="eyebrow">AUCTION DAY CHECKLIST</span><h3>Give the projector a rehearsal.</h3><p>Open the read-only display on the venue screen, test the connection and make sure every team name is readable from the back row.</p><a class="text-link" href="{% if auctions %}{% url 'auction-setup' auctions.0.pk %}{% else %}{% url 'auction-new' %}{% endif %}">Review setup guide <span>→</span></a></div></div>
+  <div class="workflow-card"><span class="eyebrow">A SIMPLE FLOW</span><div class="workflow-steps"><div><b>01</b><span>Set up</span></div><i></i><div><b>02</b><span>Approve</span></div><i></i><div><b>03</b><span>Auction</span></div><i></i><div><b>04</b><span>Report</span></div></div><p>Operator-led from the first registration to the final squad sheet.</p></div>
+</div>
+{% endblock %}
