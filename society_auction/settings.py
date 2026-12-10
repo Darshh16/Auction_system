@@ -5,6 +5,7 @@ must use PostgreSQL, Redis, HTTPS, a strong SECRET_KEY, and OTP_MODE=brevo.
 """
 from pathlib import Path
 import os
+import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -53,6 +54,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -80,19 +82,15 @@ TEMPLATES = [
 WSGI_APPLICATION = "society_auction.wsgi.application"
 ASGI_APPLICATION = "society_auction.asgi.application"
 
-DB_ENGINE = os.environ.get("DB_ENGINE", "sqlite").strip().lower()
-if DB_ENGINE in {"postgres", "postgresql"}:
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
+if DATABASE_URL:
     DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ.get("DB_NAME", "society_auction"),
-            "USER": os.environ.get("DB_USER", "postgres"),
-            "PASSWORD": os.environ.get("DB_PASSWORD", ""),
-            "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
-            "PORT": os.environ.get("DB_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
-            "OPTIONS": {"connect_timeout": 5},
-        }
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=600,
+            ssl_require=True,
+        )
     }
 else:
     DATABASES = {
@@ -120,6 +118,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = []
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
@@ -167,8 +175,11 @@ OTP_EMAIL_SENDER_NAME = os.environ.get(
 if not DEBUG:
     if SECRET_KEY == "dev-only-insecure-key-change-before-deployment" or len(SECRET_KEY) < 50:
         raise RuntimeError("Set a strong SECRET_KEY (at least 50 characters) before production deployment.")
-    if DB_ENGINE not in {"postgres", "postgresql"}:
-        raise RuntimeError("Production requires PostgreSQL. SQLite is for local development only.")
+    if not DATABASE_URL:
+        raise RuntimeError("Production requires DATABASE_URL. SQLite is for local development only.")
+    
+    if DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
+        raise RuntimeError("Production requires PostgreSQL.")
     if not REDIS_URL:
         raise RuntimeError("Production requires REDIS_URL; the in-memory Channels layer is development-only.")
     if OTP_MODE == "console":

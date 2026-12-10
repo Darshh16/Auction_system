@@ -6,3 +6,5 @@ Pillow==11.3.0
 channels-redis==4.3.0
 # Production PostgreSQL driver (install on the deployment platform):
 psycopg[binary]==3.2.9
+dj-database-url==2.3.0
+whitenoise==6.9.0
