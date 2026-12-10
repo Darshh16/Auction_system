@@ -6,6 +6,7 @@ from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from django.test import TestCase, TransactionTestCase, override_settings, Client
 from django.utils import timezone
+from django.core.cache import cache
 from society_auction.asgi import application
 from .models import (
     Auction, AuctionState, Team, Category, PlayerProfile, PlayerRegistration,
@@ -233,55 +234,138 @@ class AuctionEngineTests(TestCase):
         self.assertEqual(snapshot["teams"][0]["remaining_purse"], 1000)
 
 
+
 class RegistrationOTPTests(TestCase):
+    def setUp(self):
+        # Prevent rate-limit state from leaking between tests.
+        cache.clear()
+
     @override_settings(DEBUG=True, OTP_MODE="console")
     def test_development_otp_is_one_time_and_hash_backed(self):
-        phone, code = request_otp("98765 43210", "127.0.0.1")
-        self.assertEqual(phone, "+919876543210")
+        email = "player@example.com"
+
+        verified_email, code = request_otp(email, "127.0.0.1")
+
+        self.assertEqual(verified_email, email)
         self.assertTrue(code)
-        verified = verify_otp(phone, code)
-        self.assertEqual(verified, phone)
+
+        verified = verify_otp(email, code)
+        self.assertEqual(verified, email)
+
+        # OTP must not be reusable.
         with self.assertRaises(OTPError):
-            verify_otp(phone, code)
+            verify_otp(email, code)
 
     @override_settings(DEBUG=True, OTP_MODE="console")
     def test_registration_api_end_to_end(self):
         auction = Auction.objects.create(
-            name="Public Registration", league_name="Society League", scheduled_at=timezone.now() + timedelta(days=2),
-            time_zone="Asia/Kolkata", initial_purse=10000, default_base_price=100,
-            bid_increment=100, default_squad_limit=8, status=Auction.Status.REGISTRATION_OPEN,
+            name="Public Registration",
+            league_name="Society League",
+            scheduled_at=timezone.now() + timedelta(days=2),
+            time_zone="Asia/Kolkata",
+            initial_purse=10000,
+            default_base_price=100,
+            bid_increment=100,
+            default_squad_limit=8,
+            status=Auction.Status.REGISTRATION_OPEN,
         )
+
         client = Client()
+        email = "player@example.com"
+        mobile = "9876543210"
+
         request_response = client.post(
             f"/api/registration/{auction.pk}/otp/request/",
-            data=json.dumps({"mobile": "9876543210"}), content_type="application/json",
+            data=json.dumps({
+                "mobile": mobile,
+                "email": email,
+            }),
+            content_type="application/json",
+            REMOTE_ADDR="198.51.100.23",
         )
-        self.assertEqual(request_response.status_code, 200)
+
+        self.assertEqual(
+            request_response.status_code,
+            200,
+            request_response.content,
+        )
+
         code = request_response.json()["dev_code"]
+
         verify_response = client.post(
             f"/api/registration/{auction.pk}/otp/verify/",
-            data=json.dumps({"mobile": "9876543210", "code": code}), content_type="application/json",
+            data=json.dumps({
+                "email": email,
+                "code": code,
+            }),
+            content_type="application/json",
+            REMOTE_ADDR="198.51.100.23",
         )
-        self.assertEqual(verify_response.status_code, 200)
-        submit_response = client.post(f"/api/registration/{auction.pk}/submit/", {
-            "full_name": "Player Example", "playing_role": "all_rounder", "age": "24",
-            "society_or_building": "North Court", "experience": "Local league cricket",
-        })
-        self.assertEqual(submit_response.status_code, 201, submit_response.content)
-        self.assertEqual(PlayerRegistration.objects.filter(auction=auction, status=PlayerRegistration.Status.PENDING).count(), 1)
-        self.assertEqual(PlayerProfile.objects.get(full_name="Player Example").mobile, "+919876543210")
+
+        self.assertEqual(
+            verify_response.status_code,
+            200,
+            verify_response.content,
+        )
+
+        submit_response = client.post(
+            f"/api/registration/{auction.pk}/submit/",
+            {
+                "full_name": "Player Example",
+                "playing_role": "all_rounder",
+                "age": "24",
+                "society_or_building": "North Court",
+                "experience": "Local league cricket",
+            },
+            REMOTE_ADDR="198.51.100.23",
+        )
+
+        self.assertEqual(
+            submit_response.status_code,
+            201,
+            submit_response.content,
+        )
+
+        self.assertEqual(
+            PlayerRegistration.objects.filter(
+                auction=auction,
+                status=PlayerRegistration.Status.PENDING,
+            ).count(),
+            1,
+        )
+
+        player = PlayerProfile.objects.get(full_name="Player Example")
+
+        self.assertEqual(player.mobile, "+919876543210")
+        self.assertEqual(player.email, email)
+        self.assertIsNotNone(player.email_verified_at)
+
+        # Contact details must not be returned in the public response.
         self.assertNotIn("mobile", submit_response.json())
+        self.assertNotIn("email", submit_response.json())
 
     def test_registration_portal_is_closed_outside_open_status(self):
         auction = Auction.objects.create(
-            name="Closed", league_name="Society League", scheduled_at=timezone.now() + timedelta(days=2),
-            time_zone="Asia/Kolkata", initial_purse=10000, default_base_price=100,
-            bid_increment=100, default_squad_limit=8, status=Auction.Status.DRAFT,
+            name="Closed",
+            league_name="Society League",
+            scheduled_at=timezone.now() + timedelta(days=2),
+            time_zone="Asia/Kolkata",
+            initial_purse=10000,
+            default_base_price=100,
+            bid_increment=100,
+            default_squad_limit=8,
+            status=Auction.Status.DRAFT,
         )
+
         response = Client().post(
             f"/api/registration/{auction.pk}/otp/request/",
-            data=json.dumps({"mobile": "9876543210"}), content_type="application/json",
+            data=json.dumps({
+                "mobile": "9876543210",
+                "email": "player@example.com",
+            }),
+            content_type="application/json",
         )
+
         self.assertEqual(response.status_code, 403)
 
 

@@ -42,9 +42,17 @@ class AuditLogAdmin(ReadOnlyModelAdmin):
 
 @admin.register(OTPChallenge)
 class OTPChallengeAdmin(ReadOnlyModelAdmin):
-    list_display = ("created_at", "phone", "provider", "expires_at", "attempts", "verified_at")
+    list_display = (
+        "email",
+        "provider",
+        "attempts",
+        "expires_at",
+        "verified_at",
+        "consumed_at",
+        "created_at",
+    )
     exclude = ("code_hash", "provider_sid", "ip_fingerprint")
-    search_fields = ("phone",)
+    search_fields = ("email",)
 
 
 for model in [Team, Category, PlayerRegistration, AuctionLot, AuctionRound, AuctionAttempt, AuctionState, Bid, PlayerSale]:

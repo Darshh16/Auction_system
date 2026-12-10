@@ -111,7 +111,9 @@ class PlayerProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     full_name = models.CharField(max_length=120)
     mobile = models.CharField(max_length=16, unique=True, db_index=True)
-    mobile_verified_at = models.DateTimeField()
+    mobile_verified_at = models.DateTimeField(null=True, blank=True)
+    email = models.EmailField(max_length=254, unique=True, null=True, blank=True)
+    email_verified_at = models.DateTimeField(null=True, blank=True)
     photo = models.ImageField(upload_to="player-photos/", blank=True, validators=[validate_image_size])
     age = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(10), MaxValueValidator(100)])
     society_or_building = models.CharField(max_length=120, blank=True)
@@ -308,7 +310,7 @@ class AuditLog(models.Model):
 
 
 class OTPChallenge(models.Model):
-    phone = models.CharField(max_length=16, db_index=True)
+    email = models.EmailField(max_length=254, blank=True, db_index=True)
     code_hash = models.CharField(max_length=256, blank=True)
     provider = models.CharField(max_length=20, default="console")
     provider_sid = models.CharField(max_length=100, blank=True)
@@ -323,4 +325,4 @@ class OTPChallenge(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"OTP for {self.phone[-4:]}"
+        return f"OTP for {self.email}"

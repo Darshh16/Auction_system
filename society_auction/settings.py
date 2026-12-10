@@ -1,7 +1,7 @@
 """Django settings for the Society Cricket Auction system.
 
 SQLite + in-memory Channels are the zero-config development defaults. Production
-must use PostgreSQL, Redis, HTTPS, a strong SECRET_KEY, and OTP_MODE=twilio.
+must use PostgreSQL, Redis, HTTPS, a strong SECRET_KEY, and OTP_MODE=brevo.
 """
 from pathlib import Path
 import os
@@ -147,11 +147,22 @@ if REDIS_URL:
 else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
-OTP_MODE = os.environ.get("OTP_MODE", "console" if DEBUG else "twilio").strip().lower()
-OTP_EXPIRY_SECONDS = int(os.environ.get("OTP_EXPIRY_SECONDS", "300"))
-OTP_TWILIO_ACCOUNT_SID = os.environ.get("OTP_TWILIO_ACCOUNT_SID", "")
-OTP_TWILIO_AUTH_TOKEN = os.environ.get("OTP_TWILIO_AUTH_TOKEN", "")
-OTP_TWILIO_VERIFY_SERVICE_SID = os.environ.get("OTP_TWILIO_VERIFY_SERVICE_SID", "")
+
+OTP_MODE = os.environ.get(
+    "OTP_MODE", "console" if DEBUG else "brevo"
+).strip().lower()
+
+OTP_EXPIRY_SECONDS = int(
+    os.environ.get("OTP_EXPIRY_SECONDS", "300")
+)
+
+# Brevo email OTP configuration
+OTP_BREVO_API_KEY = os.environ.get("OTP_BREVO_API_KEY", "")
+OTP_EMAIL_SENDER = os.environ.get("OTP_EMAIL_SENDER", "")
+OTP_EMAIL_SENDER_NAME = os.environ.get(
+    "OTP_EMAIL_SENDER_NAME", "Society Cricket Auction"
+)
+
 
 if not DEBUG:
     if SECRET_KEY == "dev-only-insecure-key-change-before-deployment" or len(SECRET_KEY) < 50:
@@ -161,14 +172,16 @@ if not DEBUG:
     if not REDIS_URL:
         raise RuntimeError("Production requires REDIS_URL; the in-memory Channels layer is development-only.")
     if OTP_MODE == "console":
-        raise RuntimeError("OTP_MODE=console is development-only. Configure a real SMS verification provider.")
-    if not (OTP_TWILIO_ACCOUNT_SID and OTP_TWILIO_AUTH_TOKEN and OTP_TWILIO_VERIFY_SERVICE_SID):
-        raise RuntimeError("Configure the Twilio Verify credentials before production deployment.")
+        raise RuntimeError("OTP_MODE=console is development-only.")
+
+    if OTP_MODE == "brevo":
+        if not (OTP_BREVO_API_KEY and OTP_EMAIL_SENDER):
+            raise RuntimeError("Configure Brevo email OTP credentials before production deployment.")
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
 
 # Development OTP is intentionally explicit. It is blocked above in production.
-if OTP_MODE not in {"console", "twilio"}:
-    raise RuntimeError("OTP_MODE must be 'console' or 'twilio'.")
+if OTP_MODE not in {"console", "brevo"}:
+    raise RuntimeError("OTP_MODE must be 'console' or 'brevo'.")
