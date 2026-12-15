@@ -29,6 +29,11 @@ def staff_required(view_func):
 DEFAULT_CATEGORY_COLORS = ["#2563eb", "#7c3aed", "#ec4899", "#f59e0b"]
 
 
+def _is_captain_category(category):
+    return category.name.strip().casefold() in {"b", "category b"}
+
+
+
 def _layout(auction=None, active="dashboard"):
     return {"nav_auction": auction, "active_nav": active}
 
@@ -160,7 +165,12 @@ def teams_page(request, auction_id):
     team_rows = []
     for team in auction.teams.all():
         spent = PlayerSale.objects.filter(winning_team=team, status=PlayerSale.Status.CONFIRMED).aggregate(total=Sum("final_price"))["total"] or 0
-        squad_count = PlayerSale.objects.filter(winning_team=team, status=PlayerSale.Status.CONFIRMED).count()
+        purchased_count = PlayerSale.objects.filter(
+            winning_team=team,
+            status=PlayerSale.Status.CONFIRMED,
+        ).count()
+
+        squad_count = purchased_count + (1 if team.captain_name.strip() else 0)
         team_rows.append({"team": team, "spent": spent, "squad_count": squad_count})
     return render(request, "auction/teams.html", {**_layout(auction, "teams"), "auction": auction, "form": form, "team_rows": team_rows, "can_edit": _editable_before_live(auction)})
 
@@ -330,28 +340,71 @@ def review_registration(request, auction_id, registration_id):
 @require_POST
 def add_to_pool(request, auction_id, registration_id):
     auction = get_object_or_404(Auction, pk=auction_id)
-    registration = get_object_or_404(PlayerRegistration.objects.select_related("player"), pk=registration_id, auction=auction)
-    if auction.status in {Auction.Status.COMPLETED, Auction.Status.ARCHIVED}:
-        messages.error(request, "The auction is completed and its pool is read-only.")
+    registration = get_object_or_404(
+        PlayerRegistration.objects.select_related("player"),
+        pk=registration_id,
+        auction=auction,
+    )
+
+    if not _editable_before_live(auction):
+        messages.error(request, "The auction pool is locked after the auction goes live.")
         return redirect("players", auction_id=auction.pk)
+
     if registration.status != PlayerRegistration.Status.APPROVED:
         messages.error(request, "Approve this registration before adding it to the auction pool.")
         return redirect("players", auction_id=auction.pk)
+
     if AuctionLot.objects.filter(auction=auction, player=registration.player).exists():
         messages.info(request, "This player is already in the auction pool.")
         return redirect("players", auction_id=auction.pk)
-    category = get_object_or_404(Category, pk=request.POST.get("category_id"), auction=auction, is_active=True)
+
+    category = get_object_or_404(
+        Category,
+        pk=request.POST.get("category_id"),
+        auction=auction,
+        is_active=True,
+    )
+
+    if _is_captain_category(category):
+        messages.error(request, "Category B is reserved for team captains and cannot be auctioned.")
+        return redirect("players", auction_id=auction.pk)
+
     try:
         base_price = int(request.POST.get("base_price", auction.default_base_price))
     except (TypeError, ValueError):
         base_price = 0
+
     if base_price < 1 or base_price > auction.initial_purse:
-        messages.error(request, f"Base price must be between ₹1 and the team purse (₹{auction.initial_purse:,}).")
+        messages.error(
+            request,
+            f"Base price must be between ₹1 and the team purse (₹{auction.initial_purse:,}).",
+        )
     else:
-        lot = AuctionLot.objects.create(auction=auction, registration=registration, player=registration.player, category=category, base_price=base_price)
-        record_audit(auction, request.user, "player_added_to_pool", "lot", lot.pk, after={"player": registration.player.full_name, "category": category.name, "base_price": base_price})
+        lot = AuctionLot.objects.create(
+            auction=auction,
+            registration=registration,
+            player=registration.player,
+            category=category,
+            base_price=base_price,
+        )
+
+        record_audit(
+            auction,
+            request.user,
+            "player_added_to_pool",
+            "lot",
+            lot.pk,
+            after={
+                "player": registration.player.full_name,
+                "category": category.name,
+                "base_price": base_price,
+            },
+        )
+
         messages.success(request, f"{registration.player.full_name} added to the auction pool.")
+
     return redirect("players", auction_id=auction.pk)
+
 
 
 @staff_required
@@ -359,25 +412,57 @@ def add_to_pool(request, auction_id, registration_id):
 def update_lot(request, auction_id, lot_id):
     auction = get_object_or_404(Auction, pk=auction_id)
     lot = get_object_or_404(AuctionLot, pk=lot_id, auction=auction)
-    if lot.status == AuctionLot.Status.SOLD or lot.status == AuctionLot.Status.WITHDRAWN:
+
+    if not _editable_before_live(auction):
+        messages.error(request, "The auction pool is locked after the auction goes live.")
+
+    elif lot.status in {AuctionLot.Status.SOLD, AuctionLot.Status.WITHDRAWN}:
         messages.error(request, "Sold or withdrawn players cannot be edited.")
+
     elif lot.status == AuctionLot.Status.BIDDING:
         messages.error(request, "A player currently on the block cannot be edited.")
+
     else:
-        category = get_object_or_404(Category, pk=request.POST.get("category_id"), auction=auction, is_active=True)
+        category = get_object_or_404(
+            Category,
+            pk=request.POST.get("category_id"),
+            auction=auction,
+            is_active=True,
+        )
+
+        if _is_captain_category(category):
+            messages.error(request, "Category B is reserved for team captains.")
+            return redirect("players", auction_id=auction.pk)
+
         try:
             price = int(request.POST.get("base_price", lot.base_price))
         except (TypeError, ValueError):
             price = 0
+
         if price < 1 or price > auction.initial_purse:
             messages.error(request, f"Base price must be between ₹1 and ₹{auction.initial_purse:,}.")
         else:
-            before = {"category": lot.category.name if lot.category_id else "", "base_price": lot.base_price}
+            before = {
+                "category": lot.category.name if lot.category_id else "",
+                "base_price": lot.base_price,
+            }
+
             lot.category = category
             lot.base_price = price
             lot.save(update_fields=["category", "base_price"])
-            record_audit(auction, request.user, "auction_lot_updated", "lot", lot.pk, before=before, after={"category": category.name, "base_price": price})
+
+            record_audit(
+                auction,
+                request.user,
+                "auction_lot_updated",
+                "lot",
+                lot.pk,
+                before=before,
+                after={"category": category.name, "base_price": price},
+            )
+
             messages.success(request, f"{lot.player.full_name}'s auction-pool details saved.")
+
     return redirect("players", auction_id=auction.pk)
 
 

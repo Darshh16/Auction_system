@@ -23,23 +23,50 @@ class AuctionEngineTests(TestCase):
         self.auction = Auction.objects.create(
             name="Test Society League", league_name="Test Society", scheduled_at=timezone.now() + timedelta(days=10),
             time_zone="Asia/Kolkata", initial_purse=1000, default_base_price=100,
-            bid_increment=100, default_squad_limit=2, status=Auction.Status.READY,
+            bid_increment=100, default_squad_limit=9, status=Auction.Status.READY,
             created_by=self.operator,
         )
         self.state = AuctionState.objects.create(auction=self.auction)
         self.category = Category.objects.create(auction=self.auction, name="Category A", color="#2563eb")
-        self.teams = [
-            Team.objects.create(auction=self.auction, name="Falcons", initial_purse=1000, remaining_purse=1000, squad_limit=2),
-            Team.objects.create(auction=self.auction, name="Strikers", initial_purse=1000, remaining_purse=1000, squad_limit=2),
-        ]
+        team_names = ["Falcons", "Strikers", "Titans", "Warriors", "Royals", "Challengers"]
+        self.teams = []
+        for index, team_name in enumerate(team_names):
+            self.teams.append(
+                Team.objects.create(
+                    auction=self.auction,
+                    name=team_name,
+                    captain_name=f"Captain {index + 1}",
+                    captain_mobile=f"+9198880000{index + 1}",
+                    initial_purse=1000,
+                    remaining_purse=1000,
+                    squad_limit=9,
+                )
+            )
+
+        # SPL-9 has 48 auctioned players (6 captains are already assigned).
+        # Keeping 48 eligible lots also lets the purse-reserve rule be tested.
         self.players = []
-        for index, name in enumerate(["Aarav Mehta", "Kabir Shah", "Ishaan Patil"]):
+        player_names = ["Aarav Mehta", "Kabir Shah", "Ishaan Patil"]
+        player_names.extend(f"Reserve Player {index:02d}" for index in range(4, 49))
+        for index, name in enumerate(player_names):
             player = PlayerProfile.objects.create(
-                full_name=name, mobile=f"+91999900000{index + 1}", mobile_verified_at=timezone.now(),
+                full_name=name,
+                mobile=f"+919999{index:06d}",
+                mobile_verified_at=timezone.now(),
                 playing_role=PlayerProfile.Role.BATTER,
             )
-            registration = PlayerRegistration.objects.create(auction=self.auction, player=player, status=PlayerRegistration.Status.APPROVED)
-            lot = AuctionLot.objects.create(auction=self.auction, registration=registration, player=player, category=self.category, base_price=100)
+            registration = PlayerRegistration.objects.create(
+                auction=self.auction,
+                player=player,
+                status=PlayerRegistration.Status.APPROVED,
+            )
+            lot = AuctionLot.objects.create(
+                auction=self.auction,
+                registration=registration,
+                player=player,
+                category=self.category,
+                base_price=100,
+            )
             self.players.append((player, registration, lot))
 
     def action(self, action, **payload):
@@ -58,7 +85,7 @@ class AuctionEngineTests(TestCase):
         attempt = self.start_and_open_player()
         self.action("bid", team_id=self.teams[0].pk, idempotency_key=str(uuid4()))
         self.action("bid", team_id=self.teams[1].pk, idempotency_key=str(uuid4()))
-        third_team = Team.objects.create(auction=self.auction, name="Titans", initial_purse=1000, remaining_purse=1000, squad_limit=2)
+        third_team = self.teams[2]
         self.action("bid", team_id=third_team.pk, idempotency_key=str(uuid4()))
         bids = list(attempt.bids.order_by("sequence_number"))
         self.assertEqual([bid.amount for bid in bids], [100, 200, 300])
@@ -123,14 +150,14 @@ class AuctionEngineTests(TestCase):
             self.action("bid", team_id=self.teams[0].pk, idempotency_key=str(uuid4()))
 
     def test_squad_limit_disables_bidding(self):
-        self.teams[0].squad_limit = 1
-        self.teams[0].save(update_fields=["squad_limit"])
         old_round = AuctionRound.objects.create(auction=self.auction, number=90, name="Old")
         old_attempt = AuctionAttempt.objects.create(lot=self.players[1][2], round=old_round, status=AuctionAttempt.Status.SOLD, base_price=100, category_name="Category A")
         PlayerSale.objects.create(attempt=old_attempt, auction=self.auction, lot=self.players[1][2], winning_team=self.teams[0], final_price=100)
         self.players[1][2].status = AuctionLot.Status.SOLD
         self.players[1][2].save(update_fields=["status"])
         self.start_and_open_player(self.players[2][2])
+        self.teams[0].squad_limit = 2
+        self.teams[0].save(update_fields=["squad_limit"])
         with self.assertRaises(DomainError):
             self.action("bid", team_id=self.teams[0].pk, idempotency_key=str(uuid4()))
 
@@ -206,11 +233,14 @@ class AuctionEngineTests(TestCase):
         client.force_login(self.operator)
         first = client.get(f"/auctions/{self.auction.pk}/console/players/")
         self.assertEqual(first.status_code, 200)
-        self.assertEqual(first.json()["total"], 30)
+        self.assertEqual(first.json()["total"], 75)
         self.assertEqual(len(first.json()["players"]), 25)
         self.assertTrue(first.json()["has_next"])
         second = client.get(f"/auctions/{self.auction.pk}/console/players/?page=2")
-        self.assertEqual(len(second.json()["players"]), 5)
+        self.assertEqual(len(second.json()["players"]), 25)
+        third = client.get(f"/auctions/{self.auction.pk}/console/players/?page=3")
+        self.assertEqual(len(third.json()["players"]), 25)
+        self.assertFalse(third.json()["has_next"])
         filtered = client.get(f"/auctions/{self.auction.pk}/console/players/?q=Kabir")
         self.assertEqual(filtered.json()["total"], 1)
         self.assertEqual(filtered.json()["players"][0]["name"], "Kabir Shah")
@@ -224,7 +254,7 @@ class AuctionEngineTests(TestCase):
         self.assertEqual(response.status_code, 200)
         player_ids = {item["id"] for item in response.json()["players"]}
         self.assertNotIn(str(self.players[0][2].pk), player_ids)
-        self.assertEqual(response.json()["total"], 2)
+        self.assertEqual(response.json()["total"], 47)
 
     def test_refreshable_admin_snapshot_contains_persisted_state(self):
         self.start_and_open_player()

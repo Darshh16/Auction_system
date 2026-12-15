@@ -6,7 +6,7 @@ inside one database transaction, and recorded in an append-only audit trail.
 from datetime import timedelta
 from uuid import UUID
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Max, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
@@ -90,6 +90,45 @@ def _current_bid(attempt):
     return attempt.bids.filter(is_reversed=False).select_related("team").order_by("-sequence_number").first()
 
 
+def _captain_count(team):
+    """Count the pre-assigned captain as one member of the team's squad."""
+    return 1 if (team.captain_name or "").strip() else 0
+
+
+def _team_squad_count(team):
+    """Confirmed auction purchases plus the team's pre-assigned captain."""
+    purchased_count = PlayerSale.objects.filter(
+        winning_team=team,
+        status=PlayerSale.Status.CONFIRMED,
+    ).count()
+    return purchased_count + _captain_count(team)
+
+
+def _minimum_reserve_for_slots(auction, slots_needed):
+    """Minimum purse to reserve for remaining slots using the cheapest eligible lots."""
+    if slots_needed <= 0:
+        return 0
+
+    # Include both untouched lots and previously-unsold lots. The current lot is
+    # already BIDDING, so it is naturally excluded from this remaining pool.
+    future_lots = AuctionLot.objects.filter(
+        auction=auction,
+        status=AuctionLot.Status.AVAILABLE,
+        registration__status=PlayerRegistration.Status.APPROVED,
+    )
+    available_count = future_lots.count()
+    if available_count < slots_needed:
+        raise DomainError(
+            f"Only {available_count} eligible players remain, but "
+            f"{slots_needed} more squad slots must be filled."
+        )
+
+    minimum_price = future_lots.aggregate(minimum=Min("base_price"))["minimum"]
+    if minimum_price is None:
+        raise DomainError("Unable to calculate the minimum remaining player price.")
+    return minimum_price * slots_needed
+
+
 def _current_round(auction):
     return auction.rounds.filter(status=AuctionRound.Status.ACTIVE).order_by("-number").first()
 
@@ -169,8 +208,18 @@ def execute_action(auction_id, actor, action, payload=None):
 
         elif action == "start-auction":
             _require_status(auction, Auction.Status.READY)
-            if auction.teams.filter(is_active=True).count() < 2:
-                raise DomainError("At least two active teams are required.")
+            active_teams = auction.teams.filter(is_active=True)
+            if active_teams.count() != 6:
+                raise DomainError("Exactly six active teams are required for SPL-9.")
+            for team in active_teams:
+                if not (team.captain_name or "").strip():
+                    raise DomainError(f"Please assign a captain to {team.name} before starting.")
+                if not (team.captain_mobile or "").strip():
+                    raise DomainError(f"Please enter the captain's mobile number for {team.name}.")
+                if team.squad_limit != 9:
+                    raise DomainError(
+                        f"{team.name} must have a squad limit of 9, including its captain."
+                    )
             if not auction.lots.filter(status=AuctionLot.Status.AVAILABLE).exists():
                 raise DomainError("There are no available players in the auction pool.")
             if not auction.rounds.exists():
@@ -298,13 +347,19 @@ def execute_action(auction_id, actor, action, payload=None):
                 if last_bid and last_bid.team_id == team.pk:
                     raise DomainError("The leading team cannot bid again until another team takes the lead.")
                 next_amount = attempt.base_price if not last_bid else last_bid.amount + auction.bid_increment
-                if team.remaining_purse < next_amount:
-                    raise DomainError(f"{team.name} cannot afford the next bid of ₹{next_amount:,}.")
-                squad_count = PlayerSale.objects.filter(winning_team=team, status=PlayerSale.Status.CONFIRMED).count()
+                squad_count = _team_squad_count(team)
                 if squad_count >= team.squad_limit:
                     raise DomainError(f"{team.name} has reached its squad limit of {team.squad_limit}.")
-                if not team.remaining_purse >= next_amount:
-                    raise DomainError("This team cannot afford the next bid.")
+
+                remaining_slots = team.squad_limit - squad_count - 1
+                reserve_amount = _minimum_reserve_for_slots(auction, remaining_slots)
+                required_amount = next_amount + reserve_amount
+                if team.remaining_purse < required_amount:
+                    raise DomainError(
+                        f"{team.name} needs ₹{required_amount:,} to place this bid while "
+                        f"keeping enough purse for its remaining players. "
+                        f"Available purse: ₹{team.remaining_purse:,}."
+                    )
                 sequence = (attempt.bids.aggregate(m=Max("sequence_number"))["m"] or 0) + 1
                 try:
                     # A nested savepoint lets us safely handle an idempotency-key race.
@@ -337,9 +392,16 @@ def execute_action(auction_id, actor, action, payload=None):
             team = Team.objects.select_for_update().get(pk=winning_bid.team_id)
             if team.remaining_purse < winning_bid.amount:
                 raise DomainError("The winning team no longer has enough purse. Refresh and review.", 409)
-            squad_count = PlayerSale.objects.filter(winning_team=team, status=PlayerSale.Status.CONFIRMED).count()
+            squad_count = _team_squad_count(team)
             if squad_count >= team.squad_limit:
                 raise DomainError("The winning team has reached its squad limit. The sale was not recorded.", 409)
+            remaining_slots = team.squad_limit - squad_count - 1
+            reserve_amount = _minimum_reserve_for_slots(auction, remaining_slots)
+            if team.remaining_purse - winning_bid.amount < reserve_amount:
+                raise DomainError(
+                    "This sale would leave insufficient purse for the team's remaining players.",
+                    409,
+                )
             before = {"team_remaining": team.remaining_purse, "lot_status": attempt.lot.status}
             team.remaining_purse -= winning_bid.amount
             team.save(update_fields=["remaining_purse"])
@@ -610,7 +672,7 @@ def _attempt_data(attempt, now=None):
 def _team_data(team, next_bid=None, highest_team_id=None):
     sales = PlayerSale.objects.filter(winning_team=team, status=PlayerSale.Status.CONFIRMED)
     spent = sales.aggregate(total=Sum("final_price"))["total"] or 0
-    squad_count = sales.count()
+    squad_count = sales.count() + _captain_count(team)
     return {
         "id": str(team.pk),
         "name": team.name,
