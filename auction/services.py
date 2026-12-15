@@ -222,7 +222,15 @@ def execute_action(auction_id, actor, action, payload=None):
             if state.current_attempt_id:
                 raise DomainError("Finish or return the current player before selecting another.")
             try:
-                lot = AuctionLot.objects.select_for_update().select_related("player", "category", "registration").get(pk=payload.get("lot_id"), auction=auction)
+                lot = (
+                    AuctionLot.objects
+                    .select_for_update(of=("self",))
+                    .select_related("player", "category", "registration")
+                    .get(
+                        pk=payload.get("lot_id"),
+                        auction=auction
+                    )
+                )
             except (AuctionLot.DoesNotExist, ValueError, TypeError):
                 raise DomainError("That player is not in this auction pool.", 404)
             if lot.status != AuctionLot.Status.AVAILABLE:
