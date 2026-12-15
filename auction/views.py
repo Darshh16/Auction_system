@@ -80,12 +80,12 @@ def auction_new(request):
                     name=data["name"], league_name=data["league_name"], venue=data["venue"],
                     scheduled_at=data["scheduled_at"], time_zone=data["time_zone"],
                     initial_purse=data["initial_purse"], default_base_price=data["default_base_price"],
-                    bid_increment=data["bid_increment"], default_squad_limit=data["default_squad_limit"],
+                    bid_increment=100, default_squad_limit=data["default_squad_limit"],
                     created_by=request.user,
                 )
                 AuctionState.objects.create(auction=auction)
                 for idx, (name, color) in enumerate(zip(["Category A", "Category B", "Category C", "Category D"], DEFAULT_CATEGORY_COLORS)):
-                    Category.objects.create(auction=auction, name=name, color=color, display_order=idx)
+                    Category.objects.create(auction=auction, name=name, color=color, display_order=idx, bid_increment=auction.bid_increment)
                 for name in names:
                     Team.objects.create(
                         auction=auction, name=name,
@@ -248,11 +248,11 @@ def categories_page(request, auction_id):
                 category.auction = auction
                 category.name = name
                 category.save()
-                record_audit(auction, request.user, "category_created", "category", category.pk, after={"name": category.name})
+                record_audit(auction, request.user, "category_created", "category", category.pk, after={"name": category.name, "bid_increment": category.bid_increment})
                 messages.success(request, f"{category.name} created.")
                 return redirect("categories", auction_id=auction.pk)
     else:
-        form = CategoryForm(initial={"color": "#2563eb", "is_active": True, "display_order": auction.categories.count()})
+        form = CategoryForm(initial={"color": "#2563eb", "is_active": True, "display_order": auction.categories.count(), "bid_increment": auction.bid_increment})
     rows = []
     for category in auction.categories.all():
         rows.append({"category": category, "player_count": AuctionLot.objects.filter(category=category).count()})
@@ -273,11 +273,11 @@ def category_edit(request, auction_id, category_id):
             if Category.objects.filter(auction=auction, name__iexact=name).exclude(pk=category.pk).exists():
                 form.add_error("name", "A category with this name already exists.")
             else:
-                before = category.name
+                before = {"name": category.name, "bid_increment": category.bid_increment}
                 updated = form.save(commit=False)
                 updated.name = name
                 updated.save()
-                record_audit(auction, request.user, "category_updated", "category", category.pk, before={"name": before}, after={"name": updated.name})
+                record_audit(auction, request.user, "category_updated", "category", category.pk, before=before, after={"name": updated.name, "bid_increment": updated.bid_increment})
                 messages.success(request, "Category updated. Existing player attempts keep their category snapshot.")
                 return redirect("categories", auction_id=auction.pk)
     else:

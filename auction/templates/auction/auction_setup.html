@@ -49,7 +49,7 @@
         <div><span>Auction date</span><strong>{{ auction.scheduled_at|date:"D, M j, Y · g:i A" }} <small>{{ auction.time_zone }}</small></strong></div>
         <div><span>Initial purse</span><strong>₹{{ auction.initial_purse|intcomma }} per team</strong></div>
         <div><span>Base price</span><strong>₹{{ auction.default_base_price|intcomma }}</strong></div>
-        <div><span>Bid increment</span><strong>₹{{ auction.bid_increment|intcomma }}</strong></div>
+        <div><span>Category increments</span><strong><a href="{% url 'categories' auction.pk %}">Configure categories →</a></strong></div>
         <div><span>Squad limit</span><strong>{{ auction.default_squad_limit }} players</strong></div>
       </div>
     {% endif %}

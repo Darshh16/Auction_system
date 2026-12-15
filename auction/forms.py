@@ -23,7 +23,6 @@ class AuctionCreateForm(StyledFormMixin, forms.Form):
     time_zone = forms.CharField(max_length=64, initial="Asia/Kolkata", label="Time zone", widget=forms.TextInput(attrs={"placeholder": "Asia/Kolkata"}))
     initial_purse = forms.IntegerField(min_value=1, label="Purse per team (₹)", initial=10000, widget=forms.NumberInput(attrs={"min": 1, "step": 1}))
     default_base_price = forms.IntegerField(min_value=1, label="Default base price (₹)", initial=100, widget=forms.NumberInput(attrs={"min": 1, "step": 1}))
-    bid_increment = forms.IntegerField(min_value=1, label="Fixed bid increment (₹)", initial=100, widget=forms.NumberInput(attrs={"min": 1, "step": 1}))
     default_squad_limit = forms.IntegerField(min_value=1, max_value=50, label="Squad limit per team", initial=11, widget=forms.NumberInput(attrs={"min": 1, "max": 50, "step": 1}))
     team_names = forms.CharField(required=False, label="Team names (one per line)", widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Falcons\nStrikers\nTitans\n..."}), help_text="Optional during draft setup. Add at least two teams before marking the auction Ready.")
 
@@ -53,12 +52,11 @@ class AuctionCreateForm(StyledFormMixin, forms.Form):
 class AuctionEditForm(forms.ModelForm, StyledFormMixin):
     class Meta:
         model = Auction
-        fields = ["name", "league_name", "venue", "scheduled_at", "time_zone", "initial_purse", "default_base_price", "bid_increment", "default_squad_limit"]
+        fields = ["name", "league_name", "venue", "scheduled_at", "time_zone", "initial_purse", "default_base_price", "default_squad_limit"]
         widgets = {
             "scheduled_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
             "initial_purse": forms.NumberInput(attrs={"min": 1, "step": 1}),
             "default_base_price": forms.NumberInput(attrs={"min": 1, "step": 1}),
-            "bid_increment": forms.NumberInput(attrs={"min": 1, "step": 1}),
             "default_squad_limit": forms.NumberInput(attrs={"min": 1, "max": 50}),
         }
 
@@ -105,12 +103,13 @@ class TeamForm(StyledFormMixin, forms.ModelForm):
 class CategoryForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Category
-        fields = ["name", "description", "color", "display_order", "is_active"]
+        fields = ["name", "description", "color", "display_order", "bid_increment", "is_active"]
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "e.g. Category A"}),
             "description": forms.TextInput(attrs={"placeholder": "Optional category note"}),
             "color": forms.TextInput(attrs={"type": "color"}),
             "display_order": forms.NumberInput(attrs={"min": 0}),
+            "bid_increment": forms.NumberInput(attrs={"min": 1, "step": 1}),
             "is_active": forms.CheckboxInput(),
         }
 

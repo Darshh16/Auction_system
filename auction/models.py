@@ -79,6 +79,7 @@ class Category(models.Model):
     description = models.CharField(max_length=180, blank=True)
     color = models.CharField(max_length=7, default="#2563eb", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a six-digit hex color, for example #2563eb.")])
     display_order = models.PositiveSmallIntegerField(default=0)
+    bid_increment = models.PositiveBigIntegerField("Bid increment (₹)", default=100, validators=[MinValueValidator(1)], help_text="Amount added to the current bid for players in this category.")
     is_active = models.BooleanField(default=True)
 
     class Meta:
