@@ -145,6 +145,19 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 X_FRAME_OPTIONS = "SAMEORIGIN" if DEBUG else "DENY"
 
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+
+from urllib.parse import urlparse
+
+parsed_redis = urlparse(REDIS_URL)
+
+print("========== REDIS DIAGNOSTIC ==========")
+print("REDIS configured:", bool(REDIS_URL))
+print("REDIS scheme:", repr(parsed_redis.scheme))
+print("REDIS hostname present:", bool(parsed_redis.hostname))
+print("REDIS port:", parsed_redis.port)
+print("======================================")
+
+
 if REDIS_URL:
     CHANNEL_LAYERS = {
         "default": {
