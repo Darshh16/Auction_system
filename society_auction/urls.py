@@ -15,6 +15,7 @@ urlpatterns = [
     path("auctions/<uuid:auction_id>/", views.auction_setup, name="auction-setup"),
     path("auctions/<uuid:auction_id>/teams/", views.teams_page, name="teams"),
     path("auctions/<uuid:auction_id>/teams/<int:team_id>/edit/", views.team_edit, name="team-edit"),
+    path("auctions/<uuid:auction_id>/teams/<int:team_id>/purse/", views.team_purse_adjust, name="team-purse-adjust"),
     path("auctions/<uuid:auction_id>/teams/<int:team_id>/toggle/", views.team_toggle, name="team-toggle"),
     path("auctions/<uuid:auction_id>/teams/<int:team_id>/history/", views.team_detail, name="team-detail"),
     path("auctions/<uuid:auction_id>/categories/", views.categories_page, name="categories"),

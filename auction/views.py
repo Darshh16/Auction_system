@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .forms import AuctionCreateForm, AuctionEditForm, TeamForm, CategoryForm, PlayerProfileForm
+from .forms import AuctionCreateForm, AuctionEditForm, TeamForm, TeamPurseAdjustmentForm, CategoryForm, PlayerProfileForm
 from .models import (
     Auction, AuctionState, Team, Category, PlayerProfile, PlayerRegistration,
     AuctionLot, AuctionAttempt, AuctionRound, PlayerSale, Bid, AuditLog,
@@ -27,10 +27,6 @@ def staff_required(view_func):
 
 
 DEFAULT_CATEGORY_COLORS = ["#2563eb", "#7c3aed", "#ec4899", "#f59e0b"]
-
-
-def _is_captain_category(category):
-    return category.name.strip().casefold() in {"b", "category b"}
 
 
 
@@ -203,6 +199,40 @@ def team_edit(request, auction_id, team_id):
 
 @staff_required
 @require_POST
+def team_purse_adjust(request, auction_id, team_id):
+    auction = get_object_or_404(Auction, pk=auction_id)
+    form = TeamPurseAdjustmentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a valid remaining purse amount (zero or greater).")
+        return redirect("teams", auction_id=auction.pk)
+
+    with transaction.atomic():
+        team = get_object_or_404(
+            Team.objects.select_for_update(),
+            pk=team_id,
+            auction=auction,
+        )
+        old_purse = team.remaining_purse
+        new_purse = form.cleaned_data["remaining_purse"]
+        team.remaining_purse = new_purse
+        team.save(update_fields=["remaining_purse"])
+        record_audit(
+            auction,
+            request.user,
+            "team_purse_adjusted",
+            "team",
+            team.pk,
+            before={"remaining_purse": old_purse},
+            after={"remaining_purse": new_purse},
+            reason="Manual remaining purse adjustment by auctioneer",
+        )
+
+    messages.success(request, f"{team.name}'s remaining purse updated to ₹{new_purse:,}.")
+    return redirect("teams", auction_id=auction.pk)
+
+
+@staff_required
+@require_POST
 def team_toggle(request, auction_id, team_id):
     auction = get_object_or_404(Auction, pk=auction_id)
     team = get_object_or_404(Team, pk=team_id, auction=auction)
@@ -226,7 +256,7 @@ def team_detail(request, auction_id, team_id):
     bid_page = Paginator(bid_queryset, 50).get_page(request.GET.get("bpage"))
     return render(request, "auction/team_detail.html", {
         **_layout(auction, "teams"), "auction": auction, "team": team,
-        "sales": sales, "spent": spent, "remaining": team.initial_purse - spent,
+        "sales": sales, "spent": spent, "remaining": team.remaining_purse,
         "bid_rows": bid_page.object_list, "bid_page": bid_page, "squad_count": sales.count(),
     })
 
@@ -365,10 +395,6 @@ def add_to_pool(request, auction_id, registration_id):
         is_active=True,
     )
 
-    if _is_captain_category(category):
-        messages.error(request, "Category B is reserved for team captains and cannot be auctioned.")
-        return redirect("players", auction_id=auction.pk)
-
     try:
         base_price = int(request.POST.get("base_price", auction.default_base_price))
     except (TypeError, ValueError):
@@ -429,10 +455,6 @@ def update_lot(request, auction_id, lot_id):
             auction=auction,
             is_active=True,
         )
-
-        if _is_captain_category(category):
-            messages.error(request, "Category B is reserved for team captains.")
-            return redirect("players", auction_id=auction.pk)
 
         try:
             price = int(request.POST.get("base_price", lot.base_price))
@@ -509,7 +531,7 @@ def reports_page(request, auction_id):
     for team in auction.teams.all():
         team_sales = sales.filter(winning_team=team)
         team_spent = team_sales.aggregate(total=Sum("final_price"))["total"] or 0
-        teams.append({"team": team, "spent": team_spent, "remaining": team.initial_purse - team_spent, "count": team_sales.count(), "sales": team_sales})
+        teams.append({"team": team, "spent": team_spent, "remaining": team.remaining_purse, "count": team_sales.count(), "sales": team_sales})
     available_lots = auction.lots.filter(status=AuctionLot.Status.AVAILABLE)
     unsold_count = unsold_lots_for_auction(auction).count()
     unauctioned = max(0, available_lots.count() - unsold_count)
@@ -546,7 +568,7 @@ def export_csv(request, auction_id, report):
         for team in auction.teams.all():
             team_sales = PlayerSale.objects.filter(winning_team=team, status=PlayerSale.Status.CONFIRMED)
             spent = team_sales.aggregate(total=Sum("final_price"))["total"] or 0
-            writer.writerow([_csv_safe(team.name), team.initial_purse, spent, team.initial_purse - spent, team_sales.count(), team.squad_limit])
+            writer.writerow([_csv_safe(team.name), team.initial_purse, spent, team.remaining_purse, team_sales.count(), team.squad_limit])
     elif report == "sold":
         writer.writerow(["Player", "Team", "Final price (INR)", "Category", "Role", "Round", "Timestamp"])
         for sale in PlayerSale.objects.filter(auction=auction, status=PlayerSale.Status.CONFIRMED).select_related("lot__player", "lot__category", "winning_team", "attempt__round").order_by("confirmed_at"):

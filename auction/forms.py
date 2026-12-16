@@ -100,6 +100,18 @@ class TeamForm(StyledFormMixin, forms.ModelForm):
         self.apply_styles()
 
 
+class TeamPurseAdjustmentForm(StyledFormMixin, forms.Form):
+    remaining_purse = forms.IntegerField(
+        min_value=0,
+        label="New remaining purse (₹)",
+        widget=forms.NumberInput(attrs={"min": 0, "step": 1}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.apply_styles()
+
+
 class CategoryForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Category

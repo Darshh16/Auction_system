@@ -485,8 +485,6 @@ def execute_action(auction_id, actor, action, payload=None):
             team = Team.objects.select_for_update().get(pk=sale.winning_team_id)
             before = {"team_remaining": team.remaining_purse, "sale_status": sale.status}
             team.remaining_purse += sale.final_price
-            if team.remaining_purse > team.initial_purse:
-                raise DomainError("The purse reconciliation check failed; no changes were made.", 409)
             team.save(update_fields=["remaining_purse"])
             sale.status = PlayerSale.Status.REVERSED
             sale.reversed_by = actor
