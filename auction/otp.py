@@ -1,13 +1,11 @@
 
 """OTP service boundary: local console OTP or Brevo email OTP."""
 
-import hashlib
 import json
 import re
 import secrets
 import urllib.error
 import urllib.request
-from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
@@ -45,11 +43,6 @@ def normalize_indian_mobile(raw):
         raise OTPError("Enter a valid 10-digit Indian mobile number.")
 
     return "+91" + digits
-
-
-def _ip_fingerprint(ip):
-    value = settings.SECRET_KEY + ":" + (ip or "unknown")
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _brevo_request(email, code):
@@ -120,7 +113,7 @@ def _brevo_request(email, code):
         ) from exc
 
 
-def request_otp(raw_email, ip_address):
+def request_otp(raw_email, ip_address=None):
     if settings.OTP_MODE == "console" and not settings.DEBUG:
         raise PermissionDenied(
             "Development OTP mode cannot be used in production."
@@ -128,56 +121,27 @@ def request_otp(raw_email, ip_address):
 
     email = normalize_email(raw_email)
 
-    now = timezone.now()
-    fingerprint = _ip_fingerprint(ip_address)
-
-    minute_ago = now - timedelta(seconds=60)
-    hour_ago = now - timedelta(hours=1)
-
-    if OTPChallenge.objects.filter(
-        email=email,
-        created_at__gte=minute_ago,
-    ).exists():
-        raise OTPError(
-            "A code was sent recently. "
-            "Wait 60 seconds before requesting another."
-        )
-
-    if OTPChallenge.objects.filter(
-        email=email,
-        created_at__gte=hour_ago,
-    ).count() >= 3:
-        raise OTPError(
-            "Too many requests for this email. "
-            "Try again in an hour."
-        )
-
-    if OTPChallenge.objects.filter(
-        ip_fingerprint=fingerprint,
-        created_at__gte=hour_ago,
-    ).count() >= 10:
-        raise OTPError(
-            "Too many verification requests from this network. "
-            "Try again later."
-        )
-
-    code = f"{secrets.randbelow(1_000_000):06d}"
     provider = settings.OTP_MODE
 
     if provider not in {"console", "brevo"}:
         raise OTPError("The configured OTP mode is not supported.")
 
+    code = f"{secrets.randbelow(1_000_000):06d}"
     code_hash = make_password(code)
 
+    # Send the email before saving the challenge.
+    # If Brevo fails, no unusable challenge is created.
     if provider == "brevo":
         _brevo_request(email, code)
+
+    now = timezone.now()
 
     challenge = OTPChallenge.objects.create(
         email=email,
         code_hash=code_hash,
         provider=provider,
-        ip_fingerprint=fingerprint,
-        expires_at=now + timedelta(
+        ip_fingerprint="",
+        expires_at=now + timezone.timedelta(
             seconds=settings.OTP_EXPIRY_SECONDS
         ),
     )
